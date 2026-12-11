@@ -1,0 +1,2 @@
+{"event_id": "a1cf5b4f-4a1e-42db-a640-993267b5b8f8", "workflow_id": "wf-001", "step_name": "search", "event_type": "step_started", "timestamp": "2026-12-09T12:18:15.410641+00:00", "details": {}}
+{"event_id": "5e7bbe83-b134-4d43-b3ad-0e029ba7bbb3", "workflow_id": "wf-001", "step_name": "search", "event_type": "step_succeeded", "timestamp": "2026-12-09T12:18:15.410641+00:00", "details": {}}
