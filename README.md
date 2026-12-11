@@ -47,6 +47,16 @@ AgentTrace explores how AI-oriented workflows can become more reliable through:
 - Persistent execution traces
 - Recovery analytics
 
+## Dashboard Preview
+
+<p align="center">
+  <img src="docs/screenshots/dashboard.png" alt="AgentTrace Dashboard Preview" width="100%"/>
+</p>
+
+<p align="center">
+  <em>AgentTrace — AI Workflow Reliability Dashboard</em>
+</p>
+
 The project currently provides a locally runnable prototype with a FastAPI backend and React dashboard.
 
 ---
