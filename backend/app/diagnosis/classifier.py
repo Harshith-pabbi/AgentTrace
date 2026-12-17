@@ -8,10 +8,15 @@ class FailureClassifier:
         if status_code == 429 or "429" in message or "rate limit" in message:
             return self._result("rate_limit", "medium", True, "exponential_backoff")
 
-        if status_code is not None:
-            if 500 <= status_code <= 599:
+        import re
+        detected_status = status_code
+        if detected_status is None:
+            match = re.search(r"\\b([45]\\d\\d)\\b", message)
+            detected_status = int(match.group(1)) if match else None
+        if detected_status is not None:
+            if 500 <= detected_status <= 599:
                 return self._result("http_server_error", "high", True, "retry_with_backoff")
-            if 400 <= status_code <= 499:
+            if 400 <= detected_status <= 499:
                 return self._result("http_client_error", "medium", False, "inspect_request")
 
         if "401" in message or "authentication" in message:
