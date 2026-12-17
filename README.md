@@ -4,7 +4,7 @@
 
 AgentTrace demonstrates how a workflow runner can classify execution failures, decide whether retry is appropriate, enforce attempt/time budgets, and persist structured execution traces for later analysis.
 
-The current project is an engineering prototype. Its API scenarios are simulated; it is not a production autonomous-agent platform and does not yet execute arbitrary third-party tools.
+The current project is an engineering prototype. Its demo API scenarios are simulated; a separate allowlisted HTTP GET adapter provides a narrow real-service integration. It is not a production autonomous-agent platform.
 
 ## Problem
 
