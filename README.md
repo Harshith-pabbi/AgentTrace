@@ -23,6 +23,10 @@ AgentTrace separates execution, diagnosis, recovery policy, budget enforcement, 
 - JSONL trace persistence and event querying.
 - Trace analytics for attempts, failed attempts, recovered steps, failed steps, and recovery success rate.
 - FastAPI endpoints for simulated recovery and workflow scenarios.
+- Allowlisted HTTP GET tool adapter with request timeouts and redirects disabled.
+- HTTP failure classification: retry rate limits and 5xx responses; stop on ordinary 4xx responses.
+- Isolated pytest suite for the HTTP adapter, failure classifier, and recovery engine.
+- GitHub Actions CI workflow for backend tests.
 - React + Vite dashboard.
 
 ## Architecture
@@ -73,7 +77,7 @@ flowchart TD
 | Backend | Python, FastAPI, Pydantic, Uvicorn |
 | Frontend | React, Vite, JavaScript |
 | Persistence | JSON Lines (JSONL) |
-| Testing | Python test/smoke-test scripts |
+| Testing | pytest, HTTPX MockTransport |
 | Development | Git, PowerShell, npm |
 
 ## Repository structure
@@ -177,27 +181,50 @@ Example recovery request:
 }
 ```
 
-Supported scenario values are `transient`, `validation`, and `persistent_network`. The API deliberately simulates these conditions; it does not call a real external service.
+Supported scenario values are `transient`, `validation`, and `persistent_network`. These demo endpoints deliberately simulate failures. The separate `HttpGetTool` adapter below is the real HTTP integration; it is currently a Python component, not an additional public API route.
 
-## Tests and smoke checks
+## Real HTTP tool integration
 
-Run backend commands from `backend/` with the virtual environment active. The current `tests/` directory contains a mixture of executable scenario scripts and assertion-based checks; it is not yet a uniform pytest suite. Some scripts append data to `backend/data/traces/`, so use a disposable checkout or clear test trace files before comparing runs.
+The backend includes `app.tools.http_get.HttpGetTool`, a callable HTTP GET adapter intended to run inside the existing recovery engine.
 
-Examples:
+```python
+from app.recovery.engine import RecoveryEngine
+from app.tools.http_get import HttpGetTool
 
-```powershell
-python -m tests.test_workflow
-python -m tests.test_recovery
-python -m tests.test_budget
-python -m tests.test_recovery_budget
-python -m tests.test_global_budget
-python -m tests.test_workflow_recovery
-python -m tests.test_trace_storage
-python -m tests.test_trace_analytics
-python -m tests.test_persistence_failure
+with HttpGetTool(
+    allowed_hosts=["api.github.com"],
+    timeout_seconds=4.0,
+) as http_tool:
+    engine = RecoveryEngine(max_attempts=3, base_delay=0.5)
+    result = engine.run(
+        step_name="read_public_api",
+        action=http_tool.get,
+        url="https://api.github.com/repos/psf/requests",
+    )
+    print(result["status"], result["attempts"], result["execution"])
 ```
 
-Run only modules present in the current checkout. These commands exercise scenarios; the print-based scripts should be migrated to pytest tests with assertions and isolated temporary storage before claiming full automated test coverage.
+Safety boundaries:
+- Only GET is implemented. Do not wrap non-idempotent POST/PUT/PATCH operations in automatic retries without idempotency keys and a server-side deduplication contract.
+- Every host must be explicitly allowlisted. The adapter rejects embedded URL credentials and non-HTTP(S) URLs.
+- Request timeouts are explicit and redirects are disabled to prevent redirect-based allowlist bypass.
+- HTTP 429 and 5xx failures are classified as retryable; ordinary 4xx responses are not. Retry-After handling and jitter are not implemented yet.
+- This is a reusable Python adapter, not a new public FastAPI endpoint.
+
+## Automated tests and CI
+
+The new isolated pytest suite lives in `backend/tests/unit/`. It uses HTTPX `MockTransport`, so tests do not depend on live external services.
+
+Run locally from `backend/`:
+
+```powershell
+python -m pip install -r requirements.txt
+python -m pytest -q
+```
+
+The existing `backend/tests/` root also contains older executable demo scripts. They are intentionally excluded from pytest collection because several execute actions and write trace files during import.
+
+GitHub Actions runs the isolated backend pytest suite on pushes to `main` and feature branches, and on pull requests targeting `main`. The workflow is in `.github/workflows/ci.yml`.
 
 ## Dashboard
 
@@ -212,19 +239,19 @@ A dashboard screenshot is available at [docs/screenshots/dashboard.png](docs/scr
 
 ## Known limitations
 
-- The API currently uses simulated actions, not real external tool adapters.
+- The demo API routes still use simulated actions; the new HTTP GET adapter is a separate callable integration component.
 - The classifier is rule-based; it is not an LLM-based diagnosis model.
 - Retry delay uses exponential growth but does not yet add jitter.
 - JSONL storage is suitable for a local prototype, not concurrent distributed workloads.
 - Authentication, authorization, multi-tenant isolation, distributed workers, and production monitoring are not implemented.
-- Automated tests need standardization and isolation.
+- The legacy scenario scripts are not yet converted into automated pytest tests; the new pytest suite covers the adapter, classifier, and core recovery paths.
 - Recovery effectiveness has not been benchmarked on a representative real-world workload.
 
 ## Roadmap
 
-1. Convert scenario scripts into isolated pytest tests and add CI.
-2. Add a real HTTP tool adapter with explicit timeouts and safe retry semantics.
-3. Add jitter, idempotency controls, and structured policy configuration.
+1. Expand pytest coverage to workflow orchestration, persistence failures, trace storage, and analytics.
+2. Add Retry-After support and jitter for retryable HTTP responses.
+3. Add safe write-operation support only with idempotency keys and explicit server guarantees.
 4. Add per-workflow cost and latency budgets.
 5. Add persistent storage options and operational observability.
 6. Evaluate recovery policies on reproducible workload datasets.
@@ -237,4 +264,4 @@ Aspiring AI Engineer | AI Systems | Workflow Reliability | Backend Engineering
 - GitHub: https://github.com/Harshith-pabbi
 - Repository: https://github.com/Harshith-pabbi/AgentTrace
 
-**Project status:** Working local prototype with simulated recovery scenarios, JSONL traces, analytics, FastAPI API, and React dashboard. Production capabilities are not claimed.
+**Project status:** Local prototype with simulated FastAPI scenarios, a separately callable allowlisted HTTP GET adapter, bounded recovery, JSONL traces, pytest coverage, GitHub Actions CI, analytics, and a React dashboard. Production capabilities are not claimed.
