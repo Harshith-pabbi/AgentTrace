@@ -11,7 +11,7 @@ class FailureClassifier:
         import re
         detected_status = status_code
         if detected_status is None:
-            match = re.search(r"\\b([45]\\d\\d)\\b", message)
+            match = re.search(r"\b([45]\d\d)\b", message)
             detected_status = int(match.group(1)) if match else None
         if detected_status is not None:
             if 500 <= detected_status <= 599:
