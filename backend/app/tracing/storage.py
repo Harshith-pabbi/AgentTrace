@@ -1,4 +1,4 @@
-import json
+﻿import json
 from pathlib import Path
 
 
@@ -53,3 +53,33 @@ class TraceStore:
             ]
 
         return events
+
+    def query_events_page(
+        self,
+        workflow_id=None,
+        step_name=None,
+        event_type=None,
+        limit=100,
+        offset=0,
+    ):
+        if limit < 1 or offset < 0:
+            raise ValueError("Invalid pagination parameters")
+
+        events = self.query_events(
+            workflow_id=workflow_id,
+            step_name=step_name,
+            event_type=event_type,
+        )
+
+        events.sort(
+            key=lambda event: (
+                event.get("timestamp", ""),
+                event.get("event_id", ""),
+            ),
+            reverse=True,
+        )
+
+        total = len(events)
+        page = events[offset:offset + limit]
+
+        return total, page

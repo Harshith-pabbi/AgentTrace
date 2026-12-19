@@ -1,5 +1,4 @@
-
-import time
+﻿import time
 import uuid
 from datetime import datetime, timezone
 from typing import Callable
@@ -25,17 +24,29 @@ class ExecutionEngine:
 
         try:
             result = action(*args, **kwargs)
-
             status = "success"
             error = None
 
         except Exception as exception:
             result = None
             status = "failed"
+
             error = {
                 "type": type(exception).__name__,
                 "message": str(exception)
             }
+
+            # Preserve only explicitly supported diagnostic metadata.
+            for attribute in (
+                "error_type",
+                "status_code",
+                "retry_after",
+                "method",
+                "retry_safe",
+            ):
+                value = getattr(exception, attribute, None)
+                if value is not None:
+                    error[attribute] = value
 
         end_clock = time.perf_counter()
         end_time = datetime.now(timezone.utc)

@@ -140,7 +140,12 @@ class RecoveryEngine:
 
             diagnosis = self.classifier.classify(
                 error["type"],
-                error["message"]
+                error["message"],
+                status_code=error.get("status_code"),
+                retry_after=error.get("retry_after"),
+                method=error.get("method"),
+                retry_safe=error.get("retry_safe"),
+                structured_error_type=error.get("error_type"),
             )
 
             emit("failure_diagnosed", diagnosis)

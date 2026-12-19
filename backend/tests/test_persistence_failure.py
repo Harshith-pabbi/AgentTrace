@@ -1,4 +1,4 @@
-from app.recovery.engine import RecoveryEngine
+﻿from app.recovery.engine import RecoveryEngine
 
 
 class BrokenTraceStore:
@@ -7,24 +7,45 @@ class BrokenTraceStore:
         raise OSError("Trace storage unavailable")
 
 
-engine = RecoveryEngine(
-    max_attempts=1,
-    base_delay=0,
-    trace_store=BrokenTraceStore()
-)
+def test_trace_persistence_failure_does_not_fail_execution():
+    engine = RecoveryEngine(
+        max_attempts=1,
+        base_delay=0,
+        trace_store=BrokenTraceStore()
+    )
 
-result = engine.run(
-    step_name="test_action",
-    action=lambda: "success"
-)
+    result = engine.run(
+        step_name="test_action",
+        action=lambda: "success"
+    )
 
-print("Execution status:", result["status"])
-print("Result:", result["execution"]["result"])
-print("Trace persistence:", result["trace_persistence_status"])
-print("Persistence error:", result["trace_persistence_error"])
+    assert result["status"] == "success"
+    assert result["execution"]["result"] == "success"
 
-assert result["status"] == "success"
-assert result["trace_persistence_status"] == "failed"
-assert result["trace_persistence_error"]["type"] == "OSError"
+    assert result["trace_persistence_status"] == "failed"
+    assert result["trace_persistence_error"]["type"] == "OSError"
+    assert (
+        result["trace_persistence_error"]["message"]
+        == "Trace storage unavailable"
+    )
 
-print("All assertions passed.")
+
+def test_trace_persistence_failure_does_not_hide_execution_failure():
+    engine = RecoveryEngine(
+        max_attempts=1,
+        base_delay=0,
+        trace_store=BrokenTraceStore()
+    )
+
+    def failing_action():
+        raise ValueError("Invalid input validation")
+
+    result = engine.run(
+        step_name="failing_action",
+        action=failing_action
+    )
+
+    assert result["status"] == "failed"
+    assert result["execution"]["status"] == "failed"
+    assert result["trace_persistence_status"] == "failed"
+    assert result["trace_persistence_error"]["type"] == "OSError"

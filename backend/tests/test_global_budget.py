@@ -1,30 +1,43 @@
-from app.engine.workflow import WorkflowEngine
+﻿from app.engine.workflow import WorkflowEngine
 
-calls = {"first": 0, "second": 0}
 
-def first_failure():
-    calls["first"] += 1
-    raise ConnectionError("Network connection failed")
+def test_global_budget_is_shared_across_workflow_steps(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
 
-def second_failure():
-    calls["second"] += 1
-    raise ConnectionError("Network connection failed")
+    calls = {"first": 0, "second": 0}
 
-workflow = [
-    {"name": "first_task", "action": first_failure},
-    {"name": "second_task", "action": second_failure}
-]
+    def first_failure():
+        calls["first"] += 1
+        raise ConnectionError("Network connection failed")
 
-engine = WorkflowEngine(
-    max_attempts=5,
-    base_delay=0.1,
-    max_total_attempts=3,
-    max_execution_seconds=30
-)
+    def second_failure():
+        calls["second"] += 1
+        raise ConnectionError("Network connection failed")
 
-result = engine.run_workflow(workflow, stop_on_failure=False)
+    workflow = [
+        {"name": "first_task", "action": first_failure},
+        {"name": "second_task", "action": second_failure}
+    ]
 
-print("Calls:", calls)
-print("Budget:", result["budget"])
-print("Executed steps:", result["executed_steps"])
-print("Workflow status:", result["workflow_status"])
+    engine = WorkflowEngine(
+        max_attempts=5,
+        base_delay=0,
+        max_total_attempts=3,
+        max_execution_seconds=30
+    )
+
+    result = engine.run_workflow(
+        workflow,
+        stop_on_failure=False
+    )
+
+    assert result["workflow_status"] == "failed"
+    assert result["budget"]["total_attempts"] == 3
+    assert result["executed_steps"] == 2
+
+    assert calls["first"] == 3
+    assert calls["second"] == 0
+
+    assert result["results"][0]["attempts"] == 3
+    assert result["results"][1]["attempts"] == 0
+    assert result["results"][1]["status"] == "failed"

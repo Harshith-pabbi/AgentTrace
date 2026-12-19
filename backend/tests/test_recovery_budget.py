@@ -1,25 +1,58 @@
-from app.recovery.engine import RecoveryEngine
+﻿from app.recovery.engine import RecoveryEngine
 from app.recovery.budget import BudgetController
 
-counter = 0
 
-def unstable_action():
-    global counter
-    counter += 1
-    raise ConnectionError("Network connection failed")
+def test_recovery_stops_when_global_attempt_budget_is_exhausted():
+    calls = {"count": 0}
 
-budget = BudgetController(
-    max_total_attempts=2,
-    max_execution_seconds=30
-)
+    def unstable_action():
+        calls["count"] += 1
+        raise ConnectionError("Network connection failed")
 
-engine = RecoveryEngine(
-    max_attempts=5,
-    base_delay=0.1,
-    budget=budget
-)
+    budget = BudgetController(
+        max_total_attempts=2,
+        max_execution_seconds=30
+    )
 
-result = engine.run("unstable_task", unstable_action)
+    engine = RecoveryEngine(
+        max_attempts=5,
+        base_delay=0,
+        budget=budget
+    )
 
-print(result)
-print("Action calls:", counter)
+    result = engine.run("unstable_task", unstable_action)
+
+    assert result["status"] == "failed"
+    assert result["attempts"] == 2
+    assert calls["count"] == 2
+    assert len(result["attempt_history"]) == 2
+    assert result["budget"]["total_attempts"] == 2
+    assert result["budget"]["budget_available"] is False
+
+
+def test_recovery_does_not_execute_when_budget_is_already_exhausted():
+    calls = {"count": 0}
+
+    def action():
+        calls["count"] += 1
+        return "Done"
+
+    budget = BudgetController(
+        max_total_attempts=1,
+        max_execution_seconds=30
+    )
+    budget.record_attempt()
+
+    engine = RecoveryEngine(
+        max_attempts=5,
+        base_delay=0,
+        budget=budget
+    )
+
+    result = engine.run("blocked_task", action)
+
+    assert result["status"] == "failed"
+    assert result["attempts"] == 0
+    assert calls["count"] == 0
+    assert result["execution"] is None
+    assert result["budget"]["budget_available"] is False

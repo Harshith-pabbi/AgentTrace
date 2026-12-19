@@ -7,3 +7,16 @@ __pycache__/
 node_modules/
 dist/
 *.pyc
+
+# AgentTrace generated data
+backend/data/traces/*.jsonl
+
+# Local backups
+*.backup
+*.before-*
+
+# Compiled Go executable
+gateway/*.exe
+
+# Backup files with extensions
+*.backup.*
