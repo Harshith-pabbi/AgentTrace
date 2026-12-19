@@ -58,7 +58,7 @@ jobs:
           import os
           import psycopg
 
-          migration = Path("migrations/001_create_trace_events.sql").read_text()
+          migration = Path("migrations/001_create_trace_events.sql").read_text(encoding="utf-8-sig")
 
           with psycopg.connect(
               os.environ["AGENTTRACE_TEST_DATABASE_URL"],
