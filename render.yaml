@@ -1,0 +1,28 @@
+﻿services:
+  - type: web
+    name: agenttrace-api
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: python run_migrations.py && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /ready
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: TRACE_STORAGE_BACKEND
+        value: postgres
+      - key: DATABASE_URL
+        fromDatabase:
+          name: agenttrace-db
+          property: connectionString
+      - key: DB_POOL_MIN_SIZE
+        value: "1"
+      - key: DB_POOL_MAX_SIZE
+        value: "5"
+      - key: DB_POOL_TIMEOUT
+        value: "10"
+
+databases:
+  - name: agenttrace-db
+    databaseName: agenttrace
+    user: agenttrace
