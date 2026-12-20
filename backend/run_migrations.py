@@ -20,7 +20,7 @@ def main():
     with psycopg.connect(database_url) as connection:
         with connection.cursor() as cursor:
             for statement in statements:
-                cursor.execute(statement)
+                cursor.execute(statement, prepare=False)
 
     print("Database migrations completed successfully.")
 
