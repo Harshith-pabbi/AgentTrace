@@ -14,7 +14,7 @@ def main():
     if not migration_file.exists():
         raise FileNotFoundError(f"Migration file not found: {migration_file}")
 
-    sql = migration_file.read_text(encoding="utf-8")
+    sql = migration_file.read_text(encoding="utf-8-sig")
     statements = [s.strip() for s in sql.split(";") if s.strip()]
 
     with psycopg.connect(database_url) as connection:
