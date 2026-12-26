@@ -1,174 +1,142 @@
 # AgentTrace
 
-**A bounded-recovery and observability engine for multi-step AI workflows.**
+**A Bounded-Recovery and Observability Engine for AI Workflows**
 
-AgentTrace demonstrates how a workflow runner can classify execution failures, decide whether retry is appropriate, enforce attempt/time budgets, and persist structured execution traces for later analysis.
+AgentTrace is an AI workflow reliability engineering project that demonstrates how multi-step workflows can detect execution failures, classify errors, apply controlled recovery strategies, enforce execution budgets, and persist structured traces for observability.
 
-The current project is an engineering prototype. Its API scenarios are simulated; it is not a production autonomous-agent platform and does not yet execute arbitrary third-party tools.
+It combines a Python/FastAPI backend, React dashboard, PostgreSQL persistence, and a Go-based egress gateway.
 
-## Problem
+> **Project scope:** AgentTrace is an engineering prototype with simulated workflow scenarios and a separately implemented HTTP tool integration. It is not a production autonomous-agent platform.
 
-A multi-step AI workflow can fail because of timeouts, transient network problems, rate limits, invalid inputs, or unavailable dependencies. Blindly retrying every failure can waste time and resources, while stopping immediately can make recoverable workflows unnecessarily fragile.
-
-AgentTrace separates execution, diagnosis, recovery policy, budget enforcement, and trace persistence into distinct components.
-
-## Implemented capabilities
+## Key Features
 
 - Multi-step workflow orchestration.
-- Execution records with status, error details, timestamps, and latency.
-- Failure classification for network, timeout, rate-limit, authentication, validation, and unknown failures.
-- Retry eligibility decisions based on the current classifier.
-- Exponential retry delay with a configurable base delay.
-- Per-step maximum attempts and a shared attempt/time budget.
-- JSONL trace persistence and event querying.
-- Trace analytics for attempts, failed attempts, recovered steps, failed steps, and recovery success rate.
-- FastAPI endpoints for simulated recovery and workflow scenarios.
-- React + Vite dashboard.
+- Structured execution records and error metadata.
+- Rule-based failure classification.
+- Retry eligibility and recovery decisions.
+- Exponential backoff and HTTP `Retry-After` handling.
+- Bounded retries using attempt and time budgets.
+- HTTP request safety checks and idempotency-aware retry behaviour.
+- JSONL and PostgreSQL trace persistence.
+- Trace filtering, pagination, and analytics.
+- FastAPI endpoints and interactive API documentation.
+- React-based workflow and recovery dashboard.
+- Go egress proxy with authentication and hostname allowlisting.
+- Automated backend and Go tests through GitHub Actions.
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    U[React dashboard / API client] --> API[FastAPI]
-    API --> W[Workflow Engine]
-    W --> E[Execution Engine]
-    E -->|failure details| C[Failure Classifier]
-    C --> R[Recovery Engine]
-    R --> B[Budget Controller]
-    R -->|retry when allowed| E
-    W --> T[Trace Store]
-    R --> T
-    T --> A[Trace Analytics]
-    A --> API
-    API --> U
+    UI[React Dashboard] --> API[FastAPI Backend]
+    API --> WF[Workflow Engine]
+    WF --> EX[Execution Engine]
+    EX --> FC[Failure Classifier]
+    FC --> RE[Recovery Engine]
+    RE --> BC[Budget Controller]
+    RE --> EX
+    WF --> TS[Trace Store]
+    RE --> TS
+    TS --> PG[(PostgreSQL)]
+    TS --> JL[JSONL Storage]
+    API --> AN[Trace Analytics]
+    AN --> UI
+    EX --> HT[HTTP Tool]
+    HT -. Optional proxy routing .-> GW[Go Egress Gateway]
 ```
 
-### Recovery flow
+## Technology Stack
 
-1. A workflow step is executed.
-2. The execution engine captures success or structured error information.
-3. On failure, the classifier assigns a category, severity, retryability, and recommended action.
-4. The recovery engine checks retry limits and the shared budget.
-5. If retry is allowed, it waits using an exponential delay and executes the step again.
-6. Events are persisted to JSONL, and analytics summarize workflow outcomes.
-
-### Core modules
-
-| Module | Responsibility |
+| Layer | Technology |
 |---|---|
-| `engine/workflow.py` | Coordinates ordered workflow steps |
-| `engine/executor.py` | Runs an action and captures execution metadata |
-| `diagnosis/classifier.py` | Maps errors to categories and retryability |
-| `recovery/engine.py` | Applies bounded recovery policy |
-| `recovery/budget.py` | Enforces total attempt and elapsed-time limits |
-| `tracing/event.py` | Creates structured trace events |
-| `tracing/storage.py` | Appends, reads, and filters JSONL events |
-| `evaluation/trace_analytics.py` | Aggregates recovery and execution metrics |
-| `main.py` | Exposes the FastAPI API |
-
-## Technology
-
-| Area | Technology |
-|---|---|
-| Backend | Python, FastAPI, Pydantic, Uvicorn |
+| Backend | Python, FastAPI, Pydantic |
 | Frontend | React, Vite, JavaScript |
-| Persistence | JSON Lines (JSONL) |
-| Testing | Python test/smoke-test scripts |
-| Development | Git, PowerShell, npm |
+| Database | PostgreSQL |
+| Local trace storage | JSONL |
+| Database driver | Psycopg |
+| HTTP integration | HTTPX |
+| Egress gateway | Go |
+| Testing | Pytest, HTTPX MockTransport, Go testing |
+| CI | GitHub Actions |
+| Backend hosting | Render |
+| Database hosting | Neon |
+| Frontend hosting | Vercel |
 
-## Repository structure
+## Core Components
 
-```text
-AgentTrace/
-├── backend/
-│   ├── app/
-│   │   ├── diagnosis/
-│   │   ├── engine/
-│   │   ├── evaluation/
-│   │   ├── recovery/
-│   │   ├── tracing/
-│   │   └── main.py
-│   ├── data/traces/
-│   ├── tests/
-│   └── requirements.txt
-├── docs/screenshots/dashboard.png
-├── frontend/
-│   ├── src/
-│   ├── package.json
-│   └── package-lock.json
-└── README.md
-```
+| Component | Responsibility |
+|---|---|
+| WorkflowEngine | Coordinates multiple workflow steps |
+| ExecutionEngine | Executes actions and captures execution details |
+| FailureClassifier | Classifies failures and determines retry eligibility |
+| RecoveryEngine | Controls retries and recovery decisions |
+| BudgetController | Enforces total attempts and elapsed-time limits |
+| HTTPTool | Performs restricted HTTP requests and captures structured failures |
+| TraceStore | Persists and queries execution events |
+| PostgresTraceStore | Stores trace events in PostgreSQL |
+| TraceAnalytics | Calculates workflow and recovery metrics |
+| Go Egress Gateway | Authenticated, hostname-restricted outbound CONNECT proxy |
 
-## Setup (Windows PowerShell)
+## Recovery Workflow
 
-### Prerequisites
+1. A workflow step starts execution.
+2. ExecutionEngine records the attempt and captures its result.
+3. Failed execution is passed to FailureClassifier.
+4. The classifier identifies the failure category and retry eligibility.
+5. RecoveryEngine checks the attempt and time budgets.
+6. If eligible, the recovery engine schedules a retry using the configured delay policy.
+7. HTTP Retry-After metadata is considered when available.
+8. Execution events are persisted.
+9. TraceAnalytics calculates recovery and execution metrics.
 
-- Python 3.10 or newer
-- Node.js and npm
-- Git
+## HTTP Tool Integration
 
-### 1. Clone
+AgentTrace includes a restricted HTTP tool that supports GET and POST requests.
 
-```powershell
-git clone https://github.com/Harshith-pabbi/AgentTrace.git
-cd AgentTrace
-```
+Implemented safeguards include:
 
-### 2. Backend
+- HTTPS-only destination validation.
+- Explicit hostname allowlisting.
+- Public IP address validation.
+- Request timeout limits.
+- Maximum response size.
+- Redirects disabled.
+- Restricted request methods and headers.
+- Retry-safety metadata.
+- POST retry eligibility only when an Idempotency-Key is supplied.
+- Optional authenticated egress proxy configuration.
 
-```powershell
-cd backend
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-```
+The repository also includes HTTP workflow integration tests using a mocked transport. These verify the actual HTTP tool and workflow recovery interaction without depending on an external API.
 
-### 3. Start the API
+## Egress Gateway
 
-From the `backend/` directory:
+The Go gateway provides an optional outbound HTTPS CONNECT proxy.
 
-```powershell
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8001 --reload
-```
+Its implemented controls include:
 
-- API root: http://127.0.0.1:8001/
-- Health check: http://127.0.0.1:8001/health
-- Interactive API docs: http://127.0.0.1:8001/docs
+- Basic proxy authentication.
+- Approved hostname allowlisting.
+- DNS resolution and public IP validation.
+- Direct dialing to validated IP addresses.
+- Restricted CONNECT port.
+- Rejection of unsafe destinations.
 
-### 4. Start the frontend
+The gateway is a separately runnable component. Its existence does not mean all backend traffic is automatically routed through it; proxy configuration is required.
 
-Open a second terminal at the repository root:
+## API Endpoints
 
-```powershell
-cd frontend
-npm ci
-npm run dev
-```
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/` | Service information |
+| GET | `/health` | Application health |
+| GET | `/ready` | Storage readiness |
+| POST | `/demo/recovery` | Execute a simulated recovery scenario |
+| POST | `/demo/workflow` | Execute a simulated multi-step workflow |
+| GET | `/traces` | Retrieve filtered and paginated trace events |
+| GET | `/analytics` | Retrieve persisted execution analytics |
+| GET | `/docs` | Interactive Swagger documentation |
 
-The Vite development server is normally available at http://localhost:5173. Keep both terminals running while using the application.
-
-### 5. Build and lint the frontend
-
-From `frontend/`:
-
-```powershell
-npm run lint
-npm run build
-```
-
-## API examples
-
-The current API provides:
-
-- `GET /` – service information.
-- `GET /health` – health check.
-- `POST /demo/recovery` – run one simulated recovery scenario.
-- `POST /demo/workflow` – run a multi-step simulated workflow.
-
-Interactive schemas are available at `http://127.0.0.1:8001/docs`.
-
-Example recovery request:
+### Example recovery request
 
 ```json
 {
@@ -177,64 +145,299 @@ Example recovery request:
 }
 ```
 
-Supported scenario values are `transient`, `validation`, and `persistent_network`. The API deliberately simulates these conditions; it does not call a real external service.
+Supported demo scenarios:
 
-## Tests and smoke checks
+- `transient`
+- `validation`
+- `persistent_network`
 
-Run backend commands from `backend/` with the virtual environment active. The current `tests/` directory contains a mixture of executable scenario scripts and assertion-based checks; it is not yet a uniform pytest suite. Some scripts append data to `backend/data/traces/`, so use a disposable checkout or clear test trace files before comparing runs.
+These demo scenarios intentionally simulate failures for repeatable demonstrations. They are not live external service calls.
 
-Examples:
+## Repository Structure
 
-```powershell
-python -m tests.test_workflow
-python -m tests.test_recovery
-python -m tests.test_budget
-python -m tests.test_recovery_budget
-python -m tests.test_global_budget
-python -m tests.test_workflow_recovery
-python -m tests.test_trace_storage
-python -m tests.test_trace_analytics
-python -m tests.test_persistence_failure
+```text
+AgentTrace/
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+├── backend/
+│   ├── app/
+│   │   ├── diagnosis/
+│   │   ├── engine/
+│   │   ├── evaluation/
+│   │   ├── recovery/
+│   │   ├── tools/
+│   │   └── tracing/
+│   ├── migrations/
+│   ├── tests/
+│   ├── requirements.txt
+│   ├── requirements-dev.txt
+│   └── run_migrations.py
+├── frontend/
+│   ├── src/
+│   ├── package.json
+│   └── package-lock.json
+├── gateway/
+│   ├── main.go
+│   ├── go.mod
+│   └── go.sum
+├── render.yaml
+└── README.md
 ```
 
-Run only modules present in the current checkout. These commands exercise scenarios; the print-based scripts should be migrated to pytest tests with assertions and isolated temporary storage before claiming full automated test coverage.
+## Local Development Setup
 
-## Dashboard
+### Prerequisites
 
-A dashboard screenshot is available at [docs/screenshots/dashboard.png](docs/screenshots/dashboard.png). The frontend is a local React/Vite application; the repository does not currently provide a hosted public demo.
+- Python 3.11
+- Node.js and npm
+- Go version compatible with `gateway/go.mod`
+- PostgreSQL for database integration tests
+- Git
 
-## Design decisions
+### 1. Clone the repository
 
-- **Separate diagnosis from execution:** failure classification does not itself execute a retry.
-- **Bound retries:** per-step attempts and a shared attempt/time budget limit repeated work.
-- **Record trace events:** recovery decisions can be inspected rather than hidden in console output.
-- **Keep the prototype deterministic:** the API exposes controlled simulated scenarios so behavior can be demonstrated consistently.
+```powershell
+git clone https://github.com/Harshith-pabbi/AgentTrace.git
+cd AgentTrace
+```
 
-## Known limitations
+### 2. Backend setup
 
-- The API currently uses simulated actions, not real external tool adapters.
-- The classifier is rule-based; it is not an LLM-based diagnosis model.
-- Retry delay uses exponential growth but does not yet add jitter.
-- JSONL storage is suitable for a local prototype, not concurrent distributed workloads.
-- Authentication, authorization, multi-tenant isolation, distributed workers, and production monitoring are not implemented.
-- Automated tests need standardization and isolation.
-- Recovery effectiveness has not been benchmarked on a representative real-world workload.
+```powershell
+cd backend
 
-## Roadmap
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
 
-1. Convert scenario scripts into isolated pytest tests and add CI.
-2. Add a real HTTP tool adapter with explicit timeouts and safe retry semantics.
-3. Add jitter, idempotency controls, and structured policy configuration.
-4. Add per-workflow cost and latency budgets.
-5. Add persistent storage options and operational observability.
-6. Evaluate recovery policies on reproducible workload datasets.
+python -m pip install --upgrade pip
+pip install -r requirements-dev.txt
+```
+
+### 3. Configure backend environment
+
+Create `backend/.env` for local configuration if required.
+
+Example:
+
+```env
+TRACE_STORAGE_BACKEND=jsonl
+FRONTEND_ORIGINS=http://localhost:5173
+```
+
+For PostgreSQL:
+
+```env
+TRACE_STORAGE_BACKEND=postgres
+DATABASE_URL=postgresql://USER:PASSWORD@localhost:5432/agenttrace
+DB_POOL_MIN_SIZE=1
+DB_POOL_MAX_SIZE=5
+DB_POOL_TIMEOUT=10
+```
+
+Use your own local database credentials. Do not commit `.env` or production secrets.
+
+### 4. Run database migration
+
+From `backend/`:
+
+```powershell
+python run_migrations.py
+```
+
+This requires `DATABASE_URL` to be configured.
+
+### 5. Start backend
+
+From `backend/`:
+
+```powershell
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8001 --reload
+```
+
+Backend:
+
+- http://127.0.0.1:8001
+- http://127.0.0.1:8001/health
+- http://127.0.0.1:8001/ready
+- http://127.0.0.1:8001/docs
+
+### 6. Start frontend
+
+Open a separate terminal:
+
+```powershell
+cd frontend
+
+npm ci
+npm run dev
+```
+
+Frontend:
+
+http://localhost:5173
+
+For a local production build:
+
+```powershell
+npm run lint
+npm run build
+```
+
+### 7. Test the Go gateway
+
+From the repository root:
+
+```powershell
+cd gateway
+
+go test ./...
+go build -o agenttrace-egress.exe .
+```
+
+The gateway requires its runtime configuration before it can serve proxy traffic.
+
+## Testing
+
+### Backend tests
+
+Run from `backend/` with the virtual environment activated:
+
+```powershell
+python -m pytest -q
+```
+
+PostgreSQL integration tests require a dedicated test database configured through:
+
+```powershell
+$env:AGENTTRACE_TEST_DATABASE_URL = "postgresql://USER:PASSWORD@localhost:5432/agenttrace_test"
+```
+
+Do not point integration tests at the production database.
+
+### Frontend checks
+
+From `frontend/`:
+
+```powershell
+npm ci
+npm run lint
+npm run build
+```
+
+### Go checks
+
+From `gateway/`:
+
+```powershell
+go test ./...
+go build -o agenttrace-egress.exe .
+```
+
+### Continuous Integration
+
+GitHub Actions runs:
+
+- Backend tests with a PostgreSQL service.
+- Database migration setup.
+- Go gateway tests.
+- Go gateway build.
+
+The actual GitHub Actions result should be checked after pushing the final changes.
+
+## Deployment
+
+The intended hosting arrangement is:
+
+| Service | Platform |
+|---|---|
+| React frontend | Vercel |
+| FastAPI backend | Render |
+| PostgreSQL | Neon |
+
+### Backend environment variables
+
+Configure these in the Render service:
+
+```env
+TRACE_STORAGE_BACKEND=postgres
+DATABASE_URL=<Neon PostgreSQL connection string>
+FRONTEND_ORIGINS=<Vercel production origin>
+DB_POOL_MIN_SIZE=1
+DB_POOL_MAX_SIZE=5
+DB_POOL_TIMEOUT=10
+```
+
+The Render configuration also uses the Python version specified in `render.yaml` and starts the service after running database migrations.
+
+### Frontend environment variable
+
+Configure this in Vercel:
+
+```env
+VITE_API_URL=https://YOUR-RENDER-SERVICE.onrender.com
+```
+
+Use the actual deployed Render service URL. Redeploy the frontend after changing build-time environment variables.
+
+### Deployment verification
+
+After deployment, verify:
+
+1. Render service starts successfully.
+2. `/health` returns a healthy response.
+3. `/ready` confirms database readiness.
+4. `/docs` loads.
+5. Vercel frontend loads.
+6. Browser requests to the backend succeed without CORS errors.
+7. Recovery and workflow demos execute.
+8. Trace events appear in the execution trace view.
+9. Analytics reflect persisted events.
+10. Trace data remains available after a backend restart.
+
+Render Free services may sleep when idle, so the first request can be slower.
+
+## Engineering Decisions
+
+**Separation of responsibilities:** Execution, classification, recovery, budget enforcement, and persistence are implemented as separate components.
+
+**Bounded retries:** Retry attempts and execution time are constrained by a shared budget.
+
+**Retry safety:** HTTP retries depend on method and idempotency metadata rather than blindly retrying every request.
+
+**Persistence:** PostgreSQL supports deployed trace storage, while JSONL supports lightweight local development.
+
+**Deterministic demonstrations:** Simulated API scenarios make recovery behaviour reproducible.
+
+## Current Limitations
+
+- Demo API endpoints use simulated actions.
+- Failure classification is rule-based, not LLM-based.
+- The project does not yet provide production-grade authentication or multi-tenant access control.
+- JSONL storage is intended for local prototype use, not distributed concurrent workloads.
+- The Go gateway is a separately configured component.
+- Recovery effectiveness has not been benchmarked against a representative production workload.
+- Deployment and external infrastructure availability depend on the selected hosting providers.
+
+## Future Improvements
+
+- More real external tool adapters.
+- Configurable recovery policies.
+- Retry jitter and advanced backoff strategies.
+- Stronger API authentication and rate limiting.
+- Distributed execution and worker coordination.
+- Production metrics and alerting.
+- Reproducible recovery-policy benchmarks.
 
 ## Author
 
-**Harshith Pabbi**  
-Aspiring AI Engineer | AI Systems | Workflow Reliability | Backend Engineering
+**Harshith Pabbi**
+
+AI Engineering | Backend Systems | Workflow Reliability
 
 - GitHub: https://github.com/Harshith-pabbi
-- Repository: https://github.com/Harshith-pabbi/AgentTrace
+- Project repository: https://github.com/Harshith-pabbi/AgentTrace
 
-**Project status:** Working local prototype with simulated recovery scenarios, JSONL traces, analytics, FastAPI API, and React dashboard. Production capabilities are not claimed.
+---
+
+**Project status:** Engineering prototype with workflow orchestration, bounded recovery, HTTP tool integration, trace persistence, analytics, React dashboard, Go egress gateway, and automated test infrastructure.
